@@ -54,6 +54,7 @@ import com.group_finity.mascot.Version;
 import com.group_finity.mascot.affection.AffectionConfig;
 import com.group_finity.mascot.affection.AffectionManager;
 import com.group_finity.mascot.config.Settings;
+import com.group_finity.mascot.environment.WindowTitleRules;
 import com.group_finity.mascot.hotkey.HotkeyBinding;
 import com.group_finity.mascot.hotkey.HotkeyManager;
 import com.group_finity.mascot.menu.TrayUI;
@@ -131,12 +132,8 @@ public final class SettingsFrame extends JDialog
 	/** 阶段 3c:开机自启(状态以注册表为准,勾选即时写入)。 */
 	private final JCheckBox autostartBox = new JCheckBox( );
 
-	private final JComboBox< String > whitelistBox = new JComboBox< >( );
-	private final JButton whitelistAdd = new JButton( );
-	private final JButton whitelistRemove = new JButton( );
-	private final JComboBox< String > blacklistBox = new JComboBox< >( );
-	private final JButton blacklistAdd = new JButton( );
-	private final JButton blacklistRemove = new JButton( );
+	private record WindowListEditor( String key, JComboBox< String > box, String initialValue ) { }
+	private final List< WindowListEditor > windowListEditors = new ArrayList< >( );
 
 	/** 左侧品牌导航;页序与标题就是它,对外 getPageCount/getPageTitle 直接读它。 */
 	private final BrandSidebar sidebar = new BrandSidebar( );
@@ -763,36 +760,48 @@ public final class SettingsFrame extends JDialog
 
 	// ==== 窗口交互页 ====
 
-	private JPanel interactivePanel( )
+	private JComponent interactivePanel( )
 	{
-		final Settings settings = Settings.getInstance( );
-		fillComboBox( whitelistBox, settings.get( "InteractiveWindows", "" ) );
-		whitelistAdd.setText( text( "Add", "Add" ) );
-		whitelistRemove.setText( text( "Remove", "Remove" ) );
-		rememberActionButton( whitelistAdd );
-		rememberActionButton( whitelistRemove );
-		bindComboBoxEditor( whitelistBox, whitelistAdd, whitelistRemove );
-
-		fillComboBox( blacklistBox, settings.get( "InteractiveWindowsBlacklist", "" ) );
-		blacklistAdd.setText( text( "Add", "Add" ) );
-		blacklistRemove.setText( text( "Remove", "Remove" ) );
-		rememberActionButton( blacklistAdd );
-		rememberActionButton( blacklistRemove );
-		bindComboBoxEditor( blacklistBox, blacklistAdd, blacklistRemove );
-
 		final JPanel lists = gridPanel( );
-		addRow( lists, label( text( "Whitelist", "Whitelist" ) ), withHint(
-				listEditor( whitelistBox, whitelistAdd, whitelistRemove ), windowHint( "WindowWhitelistHint", 280 ) ) );
-		addRow( lists, label( text( "Blacklist", "Blacklist" ) ), withHint(
-				listEditor( blacklistBox, blacklistAdd, blacklistRemove ), windowHint( "WindowBlacklistHint", 280 ) ) );
+		addWindowList( lists, "InteractiveWindows", text( "Whitelist", "Whitelist" ), "WindowWhitelistHint" );
+		addWindowList( lists, "InteractiveWindowsBlacklist", text( "Blacklist", "Blacklist" ), "WindowBlacklistHint" );
+		addWindowList( lists, WindowTitleRules.FULLSCREEN_KEY, text( "FullscreenWhitelist", "Full-screen list" ),
+				"WindowFullscreenWhitelistHint" );
+		addWindowList( lists, WindowTitleRules.ABOVE_MASCOTS_KEY, text( "AboveMascotsWhitelist", "Above mascots" ),
+				"WindowAboveMascotsHint" );
 		final JPanel panel = gridPanel( );
-		addRow( panel, subLabel( windowHint( "WindowTitleMatchHint", 380 ) ), null );
-		addRow( panel, subLabel( windowHint( "WindowTitleExampleHint", 380 ) ), null );
+		addRow( panel, subLabel( windowHint( "WindowTitleMatchHint", 350 ) ), null );
+		addRow( panel, subLabel( windowHint( "WindowTitleExampleHint", 350 ) ), null );
 		addRow( panel, lists, null );
-		addRow( panel, subLabel( windowHint( "WindowListSaveHint", 380 ) ), null );
-		addRow( panel, subLabel( windowHint( "WindowListEmptyHint", 380 ) ), null );
-		addRow( panel, subLabel( windowHint( "WindowStateHint", 380 ) ), null );
-		return panel;
+		addRow( panel, subLabel( windowHint( "WindowListSaveHint", 350 ) ), null );
+		addRow( panel, subLabel( windowHint( "WindowListEmptyHint", 350 ) ), null );
+		addRow( panel, subLabel( windowHint( "WindowStateHint", 350 ) ), null );
+		return scrollBody( panel );
+	}
+
+	private void addWindowList( final JPanel lists, final String settingsKey, final String title, final String hintKey )
+	{
+		final JComboBox< String > box = new JComboBox< >( );
+		fillComboBox( box, Settings.getInstance( ).get( settingsKey, "" ) );
+		final JButton add = new JButton( text( "Add", "Add" ) );
+		final JButton remove = new JButton( text( "Remove", "Remove" ) );
+		rememberActionButton( add );
+		rememberActionButton( remove );
+		bindComboBoxEditor( box, add, remove );
+		final JLabel caption = label( title );
+		caption.setLabelFor( box );
+		final JLabel description = subLabel( windowHint( hintKey, 250 ) );
+		JComponent hint = description;
+		if( WindowTitleRules.FULLSCREEN_KEY.equals( settingsKey ) || WindowTitleRules.ABOVE_MASCOTS_KEY.equals( settingsKey ) )
+		{
+			final JPanel lines = new JPanel( new BorderLayout( ) );
+			lines.setOpaque( false );
+			lines.add( description, BorderLayout.NORTH );
+			lines.add( role( subLabel( windowHint( "WindowNoInteractionHint", 250 ) ), DANGER_ROLE ), BorderLayout.SOUTH );
+			hint = lines;
+		}
+		addRow( lists, caption, withHint( listEditor( box, add, remove ), hint ) );
+		windowListEditors.add( new WindowListEditor( settingsKey, box, comboBoxValue( box ) ) );
 	}
 
 	/** Wrap translated window-list help without widening the settings dialog. */
@@ -1219,16 +1228,15 @@ public final class SettingsFrame extends JDialog
 			saveNeeded = true;
 		}
 
-		// 交互窗口白/黑名单
-		final String newWhitelist = comboBoxValue( whitelistBox );
-		final String newBlacklist = comboBoxValue( blacklistBox );
-		if( !newWhitelist.equals( settings.get( "InteractiveWindows", "" ) ) ||
-			!newBlacklist.equals( settings.get( "InteractiveWindowsBlacklist", "" ) ) )
+		for( final WindowListEditor editor : windowListEditors )
 		{
-			settings.set( "InteractiveWindows", newWhitelist );
-			settings.set( "InteractiveWindowsBlacklist", newBlacklist );
-			interactiveReloadRequired = true;
-			saveNeeded = true;
+			final String value = comboBoxValue( editor.box( ) );
+			if( !value.equals( editor.initialValue( ) ) )
+			{
+				settings.set( editor.key( ), value );
+				interactiveReloadRequired = true;
+				saveNeeded = true;
+			}
 		}
 
 		// 主题(三选一:写盘键仍是 "Theme",取值 scatter/light/dark)
@@ -1526,11 +1534,16 @@ public final class SettingsFrame extends JDialog
 
 	private Component withHint( final Component control, final String hint )
 	{
+		return withHint( control, hint == null || hint.isEmpty( ) ? null : subLabel( hint ) );
+	}
+
+	private Component withHint( final Component control, final JComponent hint )
+	{
 		final JPanel p = new JPanel( new BorderLayout( 8, 4 ) );
 		p.setOpaque( false );
 		p.add( interactive( (JComponent)control ), BorderLayout.CENTER );
-		if( hint != null && !hint.isEmpty( ) )
-			p.add( subLabel( hint ), BorderLayout.SOUTH );
+		if( hint != null )
+			p.add( hint, BorderLayout.SOUTH );
 		return p;
 	}
 
@@ -1540,6 +1553,8 @@ public final class SettingsFrame extends JDialog
 		final JPanel p = new JPanel( new BorderLayout( 10, 0 ) );
 		p.setOpaque( false );
 		p.add( interactive( box ), BorderLayout.CENTER );
+		// Scroll long titles inside the editor and keep the row's buttons in view.
+		box.setPreferredSize( new Dimension( Brand.scaled( 150 ), box.getPreferredSize( ).height ) );
 		final JPanel b = horizontal( add, remove );
 		p.add( b, BorderLayout.EAST );
 		return p;
@@ -1572,7 +1587,7 @@ public final class SettingsFrame extends JDialog
 		box.removeAllItems( );
 		for( final String item : slashSeparated.split( "/" ) )
 			if( !item.trim( ).isEmpty( ) )
-				box.addItem( item.trim( ) );
+				box.addItem( item );
 	}
 
 	private String comboBoxValue( final JComboBox< String > box )
@@ -1581,8 +1596,12 @@ public final class SettingsFrame extends JDialog
 		for( int i = 0; i < box.getItemCount( ); i++ )
 			items.add( box.getItemAt( i ) );
 		final Object editing = box.getEditor( ).getItem( );
-		if( editing != null && !editing.toString( ).trim( ).isEmpty( ) && !items.contains( editing.toString( ).trim( ) ) )
-			items.add( editing.toString( ).trim( ) );
+		if( editing != null && !items.contains( editing.toString( ) ) )
+		{
+			final String pending = editing.toString( ).trim( );
+			if( !pending.isEmpty( ) && !items.contains( pending ) )
+				items.add( pending );
+		}
 		return String.join( "/", items );
 	}
 
