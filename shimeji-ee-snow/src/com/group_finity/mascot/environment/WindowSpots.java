@@ -117,6 +117,19 @@ public final class WindowSpots
 		}
 	}
 
+	/** 后台名单窗口判定遮挡时忽略的边缘重叠宽度（Win32 物理像素）。 */
+	public static int aboveMascotsEdgeTolerance( )
+	{
+		try
+		{
+			return Math.max( 0, Integer.parseInt( value( "aboveMascots.edgeTolerancePx", "4" ).trim( ) ) );
+		}
+		catch( final NumberFormatException e )
+		{
+			return 4;
+		}
+	}
+
 	/** 配置变更后重读(设置页后续接入用)。 */
 	public static void reload( )
 	{

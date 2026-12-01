@@ -40,8 +40,10 @@ public interface User32 extends StdCallLibrary{
 	int SetWindowLongW(Pointer hWnd, int nIndex, int dwNewLong);
 
 	int WS_MAXIMIZE = 0x01000000;
+	int WS_CAPTION = 0x00C00000;
 	int WS_EX_LAYERED = 0x00080000;
 	int WS_EX_TOPMOST = 0x00000008;
+	int WS_EX_TRANSPARENT = 0x00000020;
 
 	int IsIconic(Pointer hWnd);
 	int IsZoomed(Pointer hWnd);

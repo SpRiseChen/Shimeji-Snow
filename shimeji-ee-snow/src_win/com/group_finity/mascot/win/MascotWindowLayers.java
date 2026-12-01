@@ -9,6 +9,7 @@ import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 import com.group_finity.mascot.environment.WindowTitleRules;
+import com.group_finity.mascot.environment.WindowSpots;
 import com.group_finity.mascot.ui.SettingsFrame;
 import com.group_finity.mascot.win.jna.Dwmapi;
 import com.group_finity.mascot.win.jna.Gdi32;
@@ -26,7 +28,7 @@ import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.ptr.IntByReference;
 
-/** Let the matching foreground window show through the mascot HWNDs.
+/** Let active or unobstructed matching windows show through the mascot HWNDs.
  * The external windows retain their own activation, stacking order and topmost flags. */
 final class MascotWindowLayers {
     private static final User32 USER = User32.INSTANCE;
@@ -34,41 +36,97 @@ final class MascotWindowLayers {
     private static final Area EMPTY = new Area();
     // Published physical screen coordinates. Published areas are never mutated.
     private static volatile Area covered = EMPTY;
-    private static volatile Pointer topmost;
+    private static volatile Set<Pointer> topmost = Set.of();
     private static final AtomicBoolean queued = new AtomicBoolean();
     // Only accessed on the EDT. Restore mascot windows we explicitly lowered when focus changes.
     private static Pointer appliedTopmost;
     private static final Set<Window> lowered = Collections.newSetFromMap(new WeakHashMap<>());
 
     static void refresh(WindowTitleRules rules, Pointer foreground) {
-        if (!rules.hasAboveMascots() || foreground == null || USER.IsWindowVisible(foreground) == 0
-                || USER.IsIconic(foreground) != 0) {
-            publish(EMPTY, null);
+        if (!rules.hasAboveMascots()) {
+            publish(EMPTY, Set.of());
             return;
         }
+        // EnumWindows walks front to back. A background match either qualifies as a whole
+        // or contributes nothing; never turn the exposed strip of a covered window into a mask.
+        List<Surface> above = new ArrayList<>();
+        Area next = new Area();
+        Set<Pointer> nativeTargets = new HashSet<>();
+        int tolerance = WindowSpots.aboveMascotsEdgeTolerance();
         IntByReference pid = new IntByReference();
-        if (USER.GetWindowThreadProcessId(foreground, pid) == 0 || pid.getValue() == OWN_PROCESS
-                || !rules.appearsAboveMascots(WindowsEnvironment.getTitle(foreground))) {
-            publish(EMPTY, null);
-        } else if (isTopmost(foreground)) {
-            // Preserve per-pixel alpha for a foreground window already in the native topmost band.
-            publish(EMPTY, foreground);
-        } else {
-            publish(outline(foreground), null);
-        }
+        IntByReference cloaked = new IntByReference();
+        USER.EnumWindows((hwnd, unused) -> {
+            if (USER.IsWindowVisible(hwnd) == 0 || USER.IsIconic(hwnd) != 0
+                    || USER.GetWindowThreadProcessId(hwnd, pid) == 0) return true;
+            if (Dwmapi.INSTANCE.DwmGetWindowAttribute(hwnd, Dwmapi.DWMWA_CLOAKED, cloaked, Integer.BYTES) == 0
+                    && cloaked.getValue() != 0) return true;
+            boolean own = pid.getValue() == OWN_PROCESS;
+            // Our undecorated mascot windows, fragments and bubbles cannot cover their own target.
+            // A normal Shimeji settings dialog can. Avoid synchronous WM_GETTEXT to our UI thread.
+            if (own && (USER.GetWindowLongW(hwnd, User32.GWL_STYLE) & User32.WS_CAPTION) != User32.WS_CAPTION)
+                return true;
+            boolean listed = !own && rules.appearsAboveMascots(WindowsEnvironment.getTitle(hwnd));
+            int style = USER.GetWindowLongW(hwnd, User32.GWL_EXSTYLE);
+            int overlay = User32.WS_EX_LAYERED | User32.WS_EX_TRANSPARENT;
+            if (!listed && (style & overlay) == overlay) return true;
+            Surface surface = new Surface(hwnd);
+            if (listed && !surface.bounds().isEmpty() && (hwnd.equals(foreground) || !surface.coveredBy(above, tolerance))) {
+                if ((style & User32.WS_EX_TOPMOST) != 0) nativeTargets.add(hwnd);
+                else next.add(surface.shape());
+            }
+            above.add(surface);
+            return true;
+        }, null);
+        publish(next, Set.copyOf(nativeTargets));
     }
 
     private static boolean isTopmost(Pointer window) {
         return (USER.GetWindowLongW(window, User32.GWL_EXSTYLE) & User32.WS_EX_TOPMOST) != 0;
     }
 
-    private static Area outline(Pointer hwnd) {
-        RECT raw = new RECT();
-        if (USER.GetWindowRect(hwnd, raw) == 0) return new Area();
+    private static final class Surface {
+        private final Pointer hwnd;
+        private final RECT raw = new RECT();
+        private Rectangle bounds;
+        private Area shape;
+
+        Surface(Pointer hwnd) {
+            this.hwnd = hwnd;
+        }
+
+        Rectangle bounds() {
+            if (bounds == null)
+                bounds = USER.GetWindowRect(hwnd, raw) == 0 ? new Rectangle() : frameBounds(hwnd, raw);
+            return bounds;
+        }
+
+        Area shape() {
+            if (shape == null) shape = outline(hwnd, raw, bounds());
+            return shape;
+        }
+
+        boolean coveredBy(List<Surface> above, int tolerance) {
+            for (Surface other : above) {
+                Rectangle overlap = bounds().intersection(other.bounds());
+                if (overlap.width <= tolerance || overlap.height <= tolerance) continue;
+                Area intersection = new Area(shape());
+                intersection.intersect(other.shape());
+                overlap = intersection.getBounds();
+                if (overlap.width > tolerance && overlap.height > tolerance) return true;
+            }
+            return false;
+        }
+    }
+
+    private static Rectangle frameBounds(Pointer hwnd, RECT raw) {
         RECT frame = new RECT();
         if (Dwmapi.INSTANCE.DwmGetWindowAttribute(hwnd, Dwmapi.DWMWA_EXTENDED_FRAME_BOUNDS, frame, frame.size()) != 0)
             frame = raw;
-        Area area = new Area(new Rectangle(frame.left, frame.top, frame.Width(), frame.Height()));
+        return new Rectangle(frame.left, frame.top, frame.Width(), frame.Height());
+    }
+
+    private static Area outline(Pointer hwnd, RECT raw, Rectangle bounds) {
+        Area area = new Area(bounds);
         // Explicitly shaped windows can have holes. Window regions use the untrimmed HWND origin.
         Pointer region = Gdi32.INSTANCE.CreateRectRgn(0, 0, 0, 0);
         if (region != null) {
@@ -95,21 +153,24 @@ final class MascotWindowLayers {
         return area;
     }
 
-    private static void publish(Area next, Pointer target) {
-        if (target == null && topmost == null && covered.equals(next)) return;
+    private static void publish(Area next, Set<Pointer> targets) {
+        if (targets.isEmpty() && topmost.isEmpty() && covered.equals(next)) return;
         covered = next;
-        topmost = target;
+        topmost = targets;
         if (!queued.compareAndSet(false, true)) return;
         SwingUtilities.invokeLater(() -> {
             queued.set(false);
-            Pointer active = topmost;
-            if (active != null && (!active.equals(USER.GetForegroundWindow()) || !isTopmost(active))) active = null;
-            if (appliedTopmost != null && !appliedTopmost.equals(active)) {
+            Set<Pointer> pending = topmost;
+            List<Pointer> order = pending.isEmpty() ? List.of() : zOrder();
+            List<Pointer> eligible = order.stream().filter(pending::contains).filter(MascotWindowLayers::isTopmost).toList();
+            Pointer lowest = eligible.isEmpty() ? null : eligible.getLast();
+            if (appliedTopmost != null && !appliedTopmost.equals(lowest)) {
                 restoreLoweredWindows();
+                if (lowest != null) order = zOrder();
             }
-            appliedTopmost = active;
-            List<Pointer> order = active == null ? List.of() : zOrder();
-            int targetIndex = active == null ? -1 : order.indexOf(active);
+            appliedTopmost = lowest;
+            int targetIndex = lowest == null ? -1 : order.indexOf(lowest);
+            int settingsIndex = lowest == null ? -1 : order.indexOf(eligible.getFirst());
             for (Window window : Window.getWindows()) {
                 if (!window.isShowing()) continue;
                 if (window instanceof WindowsTranslucentWindow mascot) mascot.refreshWindowMasks();
@@ -118,8 +179,8 @@ final class MascotWindowLayers {
                 int index = order.indexOf(hwnd);
                 if (index < 0) continue;
                 if (WindowsTranslucentWindow.isMascotLayer(window) && index < targetIndex) {
-                    if (placeAfter(hwnd, active)) lowered.add(window);
-                } else if (window instanceof SettingsFrame && index > targetIndex) {
+                    if (placeAfter(hwnd, lowest)) lowered.add(window);
+                } else if (window instanceof SettingsFrame && settingsIndex >= 0 && index > settingsIndex) {
                     placeAfter(hwnd, Pointer.createConstant(-1L)); // HWND_TOPMOST
                 }
             }
