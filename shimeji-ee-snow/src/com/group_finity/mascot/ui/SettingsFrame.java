@@ -719,8 +719,8 @@ public final class SettingsFrame extends JDialog
 		// 常规页语言下拉曾因此比别行矮半截
 		addRow( panel, label( text( "Language", "Language" ) ),
 				fixedWidth( horizontal( interactive( languageBox ), setLanguageButton ) ) );
-		addRow( panel, label( text( "Scaling", "Scaling" ) ), fixedWidth( interactive( scalingSpinner ) ) );
-		addRow( panel, label( text( "FilterOptions", "Filter" ) ), fixedWidth( interactive( filterBox ), 200 ) );
+		addRow( panel, label( text( "Scaling", "Mascot scale factor" ) ), fixedWidth( interactive( scalingSpinner ) ) );
+		addRow( panel, label( text( "FilterOptions", "Mascot scaling interpolation" ) ), fixedWidth( interactive( filterBox ), 200 ) );
 		addRow( panel, label( text( "GlobalOpacity", "Global Opacity" ) ), withHint( opacitySlider, text( "GlobalOpacityHint", "Applies instantly" ) ) );
 		addRow( panel, label( text( "ActivityScreen", "Active screen" ) ), fixedWidth( interactive( screenBox ), 200 ) );
 		addRow( panel, label( text( "AutoStart", "Start with Windows" ) ), interactive( autostartBox ) );
