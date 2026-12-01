@@ -34,4 +34,5 @@ public interface Gdi32 extends StdCallLibrary {
 			  int nBottomRect
 			);
 	int GetRgnBox( Pointer hrgn, RECT lprc );
+	int GetRegionData(Pointer region, int bytes, Pointer data);
 }

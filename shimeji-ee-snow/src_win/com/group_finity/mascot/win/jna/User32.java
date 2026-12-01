@@ -41,6 +41,7 @@ public interface User32 extends StdCallLibrary{
 
 	int WS_MAXIMIZE = 0x01000000;
 	int WS_EX_LAYERED = 0x00080000;
+	int WS_EX_TOPMOST = 0x00000008;
 
 	int IsIconic(Pointer hWnd);
 	int IsZoomed(Pointer hWnd);
@@ -59,6 +60,8 @@ public interface User32 extends StdCallLibrary{
 	int MoveWindow(Pointer hWnd, int X, int Y, int nWidth, int nHeight, int bRepaint);
 
 	int BringWindowToTop(Pointer hWnd);
+	int SetWindowPos(Pointer hWnd, Pointer after, int x, int y, int width, int height, int flags);
+	int SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
 
 	Pointer GetDC(Pointer hWnd);
 	int ReleaseDC(Pointer hWnd, Pointer hDC);

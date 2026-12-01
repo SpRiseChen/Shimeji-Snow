@@ -1,12 +1,10 @@
 package com.group_finity.mascot.win;
 
-import com.group_finity.mascot.Main;
 import java.awt.Point;
 import java.awt.GraphicsConfiguration;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +12,7 @@ import java.util.Map;
 import com.group_finity.mascot.environment.Area;
 import com.group_finity.mascot.environment.Environment;
 import com.group_finity.mascot.environment.TitledArea;
+import com.group_finity.mascot.environment.WindowTitleRules;
 import com.group_finity.mascot.win.jna.Dwmapi;
 import com.group_finity.mascot.win.jna.Gdi32;
 import com.group_finity.mascot.win.jna.MONITORINFO;
@@ -23,9 +22,6 @@ import com.group_finity.mascot.win.jna.User32;
 import com.sun.jna.NativeLong;
 import com.sun.jna.Pointer;
 import com.sun.jna.ptr.IntByReference;
-import com.sun.jna.ptr.LongByReference;
-
-import java.util.logging.*;
 
 /**
  * Original Author: Yuki Yamada of Group Finity (http://www.group-finity.com/Shimeji/)
@@ -33,8 +29,6 @@ import java.util.logging.*;
  */
 class WindowsEnvironment extends Environment
 {
-    private static HashMap<Pointer, Boolean> ieCache = new LinkedHashMap<Pointer, Boolean>();
-
     public static Area workArea = new Area();
 
     /** 白名单多窗口:全部可交互窗口的窗口池(插入序 = Z 序),每 tick 对账复用。 */
@@ -46,13 +40,13 @@ class WindowsEnvironment extends Environment
     /** 无可交互窗口时的占位(与旧 activeIE 隐藏态一致:不可见,(-1,-1,0,0))。 */
     private static final TitledArea noIE = createNoIE( );
 
-    private static String[ ] windowTitles = null;
+    private enum InteractionWindow { SKIP, BLOCKS_LOWER_WINDOWS, CANDIDATE }
 
-    private static String[ ] windowTitlesBlacklist = null;
-    
-    private enum IEResult { INVALID, NOT_IE, IE_OUT_OF_BOUNDS, IE };
-    
-    private static final Logger log = Logger.getLogger( Environment.class.getName( ) );
+    WindowsEnvironment( )
+    {
+        WindowTitleRules.reload( );
+    }
+
     private GraphicsConfiguration cursorDevice;
 
     // Static like the window pool: survives an environment refresh until dispose returns them.
@@ -109,101 +103,19 @@ class WindowsEnvironment extends Environment
         }
     } );
         
-    private static boolean isIE( final Pointer ie )
+    private static InteractionWindow classifyWindow( final Pointer window )
     {
-        final Boolean cachedValue = ieCache.get( ie );
-        if( cachedValue != null )
-            return cachedValue;
+        if( User32.INSTANCE.IsWindowVisible( window ) == 0 )
+            return InteractionWindow.SKIP;
 
-        final char[] title = new char[ 1024 ];
-
-        final int titleLength = User32.INSTANCE.GetWindowTextW( ie, title, 1024 );
-        
-        final String ieTitle = new String( title, 0, titleLength );
-
-        // optimisation to remove empty windows from consideration without the loop.
-        // Program Manager hard coded exception as there's issues if we mess with it
-        if( ieTitle.isEmpty( ) || ieTitle.equals( "Program Manager" ) )
-        {
-            ieCache.put( ie, false );
-            return false;
-        }
-        
-        // blacklist takes precedence over whitelist
-        boolean blacklistInUse = false;
-        if( windowTitlesBlacklist == null )
-            windowTitlesBlacklist = Main.getInstance( ).getProperties( ).getProperty( "InteractiveWindowsBlacklist", "" ).split( "/" );
-        for( String windowTitle : windowTitlesBlacklist )
-        {
-            if( !windowTitle.trim( ).isEmpty( ) )
-            {
-                blacklistInUse = true;
-                if( ieTitle.contains( windowTitle ) )
-                {
-                    ieCache.put( ie, false );
-                    return false;
-                }
-            }
-        }
-
-        // whitelist
-        boolean whitelistInUse = false;
-        if( windowTitles == null )
-            windowTitles = Main.getInstance( ).getProperties( ).getProperty( "InteractiveWindows", "" ).split( "/" );
-        for( String windowTitle : windowTitles )
-        {
-            if( !windowTitle.trim( ).isEmpty( ) )
-            {
-                whitelistInUse = true;
-                if( ieTitle.contains( windowTitle ) )
-                {
-                    ieCache.put( ie, true );
-                    return true;
-                }
-            }
-        }
-        
-        if( whitelistInUse || !blacklistInUse )
-        {
-            ieCache.put( ie, false );
-            return false;
-        }
-        else
-        {
-            ieCache.put( ie, true );
-            return true;
-        }
-    }
-    
-    private static IEResult isViableIE( Pointer ie )
-    {
-        if( User32.INSTANCE.IsWindowVisible( ie ) != 0 )
-        {
-            // metro apps can be closed or minimised and still be considered "visible" by User32
-            // have to consider the new cloaked variable instead
-            LongByReference flagsRef = new LongByReference( );
-            NativeLong result = Dwmapi.INSTANCE.DwmGetWindowAttribute( ie, Dwmapi.DWMWA_CLOAKED, flagsRef, 8 );
-            if( result.longValue( ) != 0x80070057 && ( result.longValue( ) != 0 || flagsRef.getValue( ) != 0 ) ) // unsupported on 7 so skip the check
-                return IEResult.NOT_IE;
-            
-            //int flags = User32.INSTANCE.GetWindowLongW( ie, User32.GWL_STYLE );
-            //if( ( flags & User32.WS_MAXIMIZE ) != 0 )
-                //return IEResult.INVALID;
-            
-            if( User32.INSTANCE.IsZoomed( ie ) != 0 )
-                return IEResult.INVALID;
-
-            if( isIE( ie ) && ( User32.INSTANCE.IsIconic( ie ) == 0 ) )
-            {
-                Rectangle ieRect = getIERect( ie );
-                if( ieRect.intersects( getScreenRect( ) ) )
-                    return IEResult.IE;
-                else
-                    return IEResult.IE_OUT_OF_BOUNDS;
-            }
-        }
-        
-        return IEResult.NOT_IE;
+        // DWM reports minimized or closed Metro apps as cloaked even when WS_VISIBLE is set.
+        final IntByReference flags = new IntByReference( );
+        final int result = Dwmapi.INSTANCE.DwmGetWindowAttribute( window, Dwmapi.DWMWA_CLOAKED, flags, Integer.BYTES );
+        if( result != 0x80070057 && ( result != 0 || flags.getValue( ) != 0 ) )
+            return InteractionWindow.SKIP;
+        if( User32.INSTANCE.IsZoomed( window ) != 0 )
+            return InteractionWindow.BLOCKS_LOWER_WINDOWS;
+        return User32.INSTANCE.IsIconic( window ) == 0 ? InteractionWindow.CANDIDATE : InteractionWindow.SKIP;
     }
 
     private static TitledArea createNoIE( )
@@ -213,60 +125,58 @@ class WindowsEnvironment extends Environment
         return area;
     }
 
-    private static String getTitle( final Pointer ie )
+    static String getTitle( final Pointer ie )
     {
         if( ie == null )
             return "";
-        final char[] title = new char[ 1024 ];
-        final int titleLength = User32.INSTANCE.GetWindowTextW( ie, title, 1024 );
-        return new String( title, 0, titleLength );
+        char[] title = new char[ 256 ];
+        int length = User32.INSTANCE.GetWindowTextW( ie, title, title.length );
+        while( length == title.length - 1 )
+        {
+            title = new char[ title.length * 2 ];
+            length = User32.INSTANCE.GetWindowTextW( ie, title, title.length );
+        }
+        return new String( title, 0, length );
     }
 
     /**
      * 白名单多窗口:枚举收集全部可用交互窗口并对账窗口池。
-     * INVALID(上方有最大化窗口)沿用旧语义:当场中止枚举,保留已收集前缀。
+     * 上方有最大化窗口时中止枚举,保留已收集的窗口。
      * 池内 TitledArea 按 HWND 复用——BorderedAction 持有的 Border→Area 引用靠它跟随窗口移动。
      */
     private static void refreshIEPool( )
     {
-        final List<Pointer> viable = new ArrayList<Pointer>( );
-        User32.INSTANCE.EnumWindows( new User32.WNDENUMPROC( )
+        final WindowTitleRules rules = WindowTitleRules.current( );
+        if( !rules.hasInteractionCandidates( ) && iePool.isEmpty( ) )
+            return;
+        final LinkedHashMap<Pointer, TitledArea> next = new LinkedHashMap<>( );
+        if( rules.hasInteractionCandidates( ) )
         {
-            @Override
-            public boolean callback( Pointer ie, Pointer data )
+            User32.INSTANCE.EnumWindows( ( window, data ) ->
             {
-                switch( isViableIE( ie ) )
+                final InteractionWindow kind = classifyWindow( window );
+                if( kind != InteractionWindow.CANDIDATE )
+                    return kind != InteractionWindow.BLOCKS_LOWER_WINDOWS;
+
+                final String title = getTitle( window );
+                if( !rules.allowsInteraction( title ) )
+                    return true;
+                final Rectangle bounds = getIERect( window );
+                if( !bounds.intersects( getScreenRect( ) ) )
+                    return true;
+
+                TitledArea area = iePool.remove( window );
+                if( area == null )
+                    area = new TitledArea( bounds, title );
+                else
                 {
-                    case IE:
-                        viable.add( ie );
-                        return true; // 继续枚举:所有白名单窗口都要收集
-
-                    case IE_OUT_OF_BOUNDS:
-                    case NOT_IE: // Valid window but not interactive according to user settings
-                        return true;
-
-                    case INVALID: // Something invalid is the foreground object
-                    default:
-                        return false;
+                    area.set( bounds );
+                    area.setTitle( title );
+                    area.setVisible( true );
                 }
-            }
-        }, null );
-
-        final LinkedHashMap<Pointer, TitledArea> next = new LinkedHashMap<Pointer, TitledArea>( );
-        for( final Pointer ie : viable )
-        {
-            final TitledArea area = iePool.remove( ie );
-            if( area != null )
-            {
-                area.set( getIERect( ie ) );
-                area.setTitle( getTitle( ie ) );
-                area.setVisible( true );
-                next.put( ie, area );
-            }
-            else
-            {
-                next.put( ie, new TitledArea( getIERect( ie ), getTitle( ie ) ) );
-            }
+                next.put( window, area );
+                return true;
+            }, null );
         }
 
         // 池中剩余 = 本 tick 起不可用(最小化/关闭/出屏):隐藏并复位,
@@ -321,7 +231,7 @@ class WindowsEnvironment extends Environment
     private static boolean moveIE( final Pointer ie, final Rectangle rect )
     {
 
-        if( ie == null )
+        if( ie == null || !WindowTitleRules.current( ).allowsInteraction( getTitle( ie ) ) )
         {
             return false;
         }
@@ -349,6 +259,9 @@ class WindowsEnvironment extends Environment
 
     private static void restoreAllIEs( )
     {
+        final WindowTitleRules rules = WindowTitleRules.current( );
+        if( !rules.hasInteractionCandidates( ) )
+            return;
         User32.INSTANCE.EnumWindows( new User32.WNDENUMPROC( )
         {
             int offset = 25;
@@ -356,8 +269,9 @@ class WindowsEnvironment extends Environment
             @Override
             public boolean callback( Pointer ie, Pointer data )
             {
-                IEResult result = isViableIE( ie );
-                if( result == IEResult.IE_OUT_OF_BOUNDS )
+                if( classifyWindow( ie ) == InteractionWindow.CANDIDATE
+                        && rules.allowsInteraction( getTitle( ie ) )
+                        && !getIERect( ie ).intersects( getScreenRect( ) ) )
                 {
                     final RECT workArea = new RECT( );
                     User32.INSTANCE.SystemParametersInfoW( User32.SPI_GETWORKAREA, 0, workArea, 0 );
@@ -396,12 +310,14 @@ class WindowsEnvironment extends Environment
 
         refreshIEPool( );
 
-        occludedArea = computeOccludedArea( User32.INSTANCE.GetForegroundWindow( ) );
+        final Pointer foreground = User32.INSTANCE.GetForegroundWindow( );
+        occludedArea = computeOccludedArea( foreground );
+        MascotWindowLayers.refresh( WindowTitleRules.current( ), foreground );
     }
 
     /**
      * 前台应用窗口若整块盖住某个显示器，则该屏视为被遮挡。
-     * 返回逻辑坐标的前台窗口矩形,null = 前台非全屏。
+     * 返回该显示器的逻辑坐标区域。非全屏、桌面和全屏白名单窗口均不产生遮挡。
      */
     static Rectangle computeOccludedArea( final Pointer fg )
     {
@@ -427,6 +343,9 @@ class WindowsEnvironment extends Environment
         final boolean covers = fgRect.left <= info.rcMonitor.left && fgRect.top <= info.rcMonitor.top
                 && fgRect.right >= info.rcMonitor.right && fgRect.bottom >= info.rcMonitor.bottom;
         if( !covers || isShellDesktopWindow( fg ) )
+            return null;
+        final WindowTitleRules rules = WindowTitleRules.current( );
+        if( rules.hasFullscreenExceptions( ) && rules.keepsMascotsVisible( getTitle( fg ) ) )
             return null;
 
         final Rectangle physical = new Rectangle( info.rcMonitor.left, info.rcMonitor.top,
@@ -563,37 +482,6 @@ class WindowsEnvironment extends Environment
     @Override
     public void refreshCache( )
     {
-        ieCache.clear( ); // will be repopulated next isIE call
-        windowTitles = null;
-        windowTitlesBlacklist = null;
+        WindowTitleRules.reload( );
     }
-    
-//    private void dumpWindowInformation( )
-//    {
-//        final StringBuilder text = new StringBuilder( );
-//        final char[] title = new char[ 1024 ];
-//        User32.INSTANCE.EnumWindows( new User32.WNDENUMPROC( )
-//        {
-//            @Override
-//            public boolean callback( Pointer ie, Pointer data )
-//            {
-//                int titleLength = User32.INSTANCE.GetWindowTextW( ie, title, 1024 );
-//
-//                String ieTitle = new String( title, 0, titleLength );
-//
-//                text.append( ieTitle ).append( " " ).append( isViableIE( ie ) ).append( "\r\n" );
-//                return true;
-//            }
-//        }, null );
-//        
-//        try
-//        {
-//            PrintWriter out = new PrintWriter( "window-debug-information.txt" );
-//            out.println( text.toString( ) );
-//            out.close( );
-//        }
-//        catch( Exception e )
-//        {
-//        }
-//    }
 }

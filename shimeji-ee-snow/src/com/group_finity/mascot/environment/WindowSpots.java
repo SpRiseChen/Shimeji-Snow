@@ -12,7 +12,7 @@ import com.group_finity.mascot.AppHome;
 
 /**
  * 阶段 3f:窗口点位规则(conf/window_spots.properties,配置驱动)。
- * 按窗口标题子串(大小写不敏感,与交互窗口白名单同一约定)决定宠物可坐/可爬的边:
+ * 按窗口标题子串(大小写不敏感)决定宠物可坐/可爬的边:
  * top=顶边坐,bottom=底边,left/right=两侧爬;none=完全不与该窗口框交互。
  * 未命中的窗口用 spots.default。
  */

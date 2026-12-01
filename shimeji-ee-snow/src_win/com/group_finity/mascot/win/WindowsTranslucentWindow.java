@@ -39,6 +39,7 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow {
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = Logger.getLogger(WindowsTranslucentWindow.class.getName());
     private final Map<Integer, Fragment> fragments = new HashMap<>();
+    private final MascotWindowLayers.Mask mask = new MascotWindowLayers.Mask();
     private volatile List<ScreenProjection.View> views = List.of();
     private ScreenProjection.View view;
     private WindowsNativeImage image;
@@ -52,6 +53,7 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow {
     private boolean suppressed;
 
     WindowsTranslucentWindow() {
+        addComponentListener(mask);
         setAutoRequestFocus(false);
         addPropertyChangeListener("alwaysOnTop", event ->
                 fragments.values().forEach(fragment -> fragment.setAlwaysOnTop(isAlwaysOnTop())));
@@ -110,6 +112,15 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow {
 
     @Override public void paint(Graphics graphics) {
         if (image != null) lastPaintError = paintLayer(this, image, view, suppressed ? 0 : alpha, lastPaintError);
+    }
+
+    void refreshWindowMasks() {
+        mask.apply(this);
+        fragments.values().forEach(fragment -> fragment.mask.apply(fragment));
+    }
+
+    static boolean isMascotLayer(java.awt.Window window) {
+        return window instanceof WindowsTranslucentWindow || window instanceof Fragment;
     }
 
     /** ULW copies a crop from a cached full-size DIB; it never rescales the crop to fill the window. */
@@ -271,9 +282,11 @@ class WindowsTranslucentWindow extends JWindow implements TranslucentWindow {
         private WindowsNativeImage frame;
         private int lastError;
         private boolean suppressed;
+        private final MascotWindowLayers.Mask mask = new MascotWindowLayers.Mask();
 
         Fragment(GraphicsConfiguration gc) {
             super(WindowsTranslucentWindow.this, gc);
+            addComponentListener(mask);
             setAlwaysOnTop(WindowsTranslucentWindow.this.isAlwaysOnTop());
             setAutoRequestFocus(false);
             setFocusableWindowState(false);
