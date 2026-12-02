@@ -25,7 +25,7 @@ Shimeji Snow 是基于 **Kilkakon Shimeji-ee 1.0.22** 开发的 Windows 桌面�
 | Mod 与插件 | 支持角色、动作、行为、语言及主题扩展；Java 插件通过 API v1 订阅事件和操作角色 |
 | 启动与恢复 | 提供单实例控制、启动日志和异常退出后的安全模式 |
 
-当前内置 **12 套角色**：Acacia、Chenxing、Eatchel、Enya、Fenny、Katya、Lyfe、Marian、Mia、Siris、Tess、Yao。每套包含 37 张 256×256 透明动作帧，以及角色级动作配置、预览图和信息文件。
+当前内置 **14 套角色**：Acacia、Chenxing、Eatchel、Enya、Fenny、Fritia、Haru、Katya、Lyfe、Marian、Mia、Siris、Tess、Yao。每套包含 37 张 256×256 透明动作帧，以及角色级动作配置、预览图和信息文件。
 
 当前对话功能为定时提醒和退出告别；随机自言自语、角色相遇对话及短按头部问候尚未提供。
 

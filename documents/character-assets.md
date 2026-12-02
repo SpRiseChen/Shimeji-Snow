@@ -11,7 +11,7 @@ shimeji-ee-snow/img/MyCharacter/
   conf/info.xml
 ```
 
-内置 Acacia、Chenxing、Eatchel、Enya、Fenny、Katya、Lyfe、Marian、Mia、Siris、Tess、Yao 各为 37 张独立 256×256 透明 PNG。所有帧默认朝左，朝右由引擎水平镜像；需要独立右向图时可使用 Pose 的 `ImageRight`。`img/unused/` 下的角色不显示。
+内置 Acacia、Chenxing、Eatchel、Enya、Fenny、Fritia、Haru、Katya、Lyfe、Marian、Mia、Siris、Tess、Yao 各为 37 张独立 256×256 透明 PNG。所有帧默认朝左，朝右由引擎水平镜像；需要独立右向图时可使用 Pose 的 `ImageRight`。`img/unused/` 下的角色不显示。
 
 配置按角色图片目录、全局角色专属目录、全局目录级联。当前角色使用 `conf/actions.xml` 的 256 坐标覆盖，行为继承全局。新角色可作为直接图片集或 Mod 提供。
 
