@@ -14,7 +14,7 @@ Shimeji Snow 是基于 **Kilkakon Shimeji-ee 1.0.22** 开发的 Windows 桌面�
 
 | 功能 | 说明 |
 |---|---|
-| 多角色陪伴 | 内置 15 套角色，支持多只桌宠同时活动，提供集合、暂停和驱散操作 |
+| 多角色陪伴 | 内置 16 套角色，支持多只桌宠同时活动，提供集合、暂停和驱散操作 |
 | 动作与桌面交互 | 支持行走、奔跑、坐卧、跳跃、攀爬墙壁和天花板，以及与窗口边缘互动 |
 | 拖拽与摸头 | 支持拿起、拖动和抛掷；头部摩擦和按住可触发摸头及偏头反馈 |
 | 好感度养成 | 摸头、喂食和在线陪伴增加全局好感度；进度跨重启保存，等级解锁靠近鼠标、看鼠标等行为 |
@@ -26,11 +26,11 @@ Shimeji Snow 是基于 **Kilkakon Shimeji-ee 1.0.22** 开发的 Windows 桌面�
 | Mod 与插件 | 支持角色、动作、行为、语言及主题扩展；Java 插件通过 API v1 订阅事件和操作角色 |
 | 启动与恢复 | 提供单实例控制、启动日志和异常退出后的安全模式 |
 
-当前内置 **15 套角色**：Acacia、Chenxing、Cherno、Eatchel、Enya、Fenny、Fritia、Haru、Katya、Lyfe、Marian、Mia、Siris、Tess、Yao。每套包含 37 张 256×256 透明动作帧，以及角色级动作配置、预览图和信息文件。
+当前内置 **16 套角色**：Acacia、Chenxing、Cherno、Eatchel、Enya、Fenny、Fritia、Haru、Katya、Lyfe、Marian、Meursault、Mia、Siris、Tess、Yao。每套包含 37 张 256×256 透明动作帧，以及角色级动作配置、预览图和信息文件。
 
-| Fritia | Haru | Cherno |
-|:---:|:---:|:---:|
-| <img src="shimeji-ee-snow/img/Fritia/preview.png" alt="Fritia 角色预览" width="128"> | <img src="shimeji-ee-snow/img/Haru/preview.png" alt="Haru 角色预览" width="128"> | <img src="shimeji-ee-snow/img/Cherno/preview.png" alt="Cherno 角色预览" width="128"> |
+| Fritia | Haru | Cherno | Meursault |
+|:---:|:---:|:---:|:---:|
+| <img src="shimeji-ee-snow/img/Fritia/preview.png" alt="Fritia 角色预览" width="128"> | <img src="shimeji-ee-snow/img/Haru/preview.png" alt="Haru 角色预览" width="128"> | <img src="shimeji-ee-snow/img/Cherno/preview.png" alt="Cherno 角色预览" width="128"> | <img src="shimeji-ee-snow/img/Meursault/preview.png" alt="Meursault 角色预览" width="128"> |
 
 当前对话功能为定时提醒和退出告别；随机自言自语、角色相遇对话及短按头部问候尚未提供。
 
