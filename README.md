@@ -1,6 +1,6 @@
 # Shimeji Snow
 
-![Shimeji Snow — 包含 Fritia、Haru 的 14 名角色 Q 版桌宠合影](documents/assets/shimeji-snow-banner.png)
+![Shimeji Snow — 包含 Cherno、Meursault、Mauxir、Nerida 的 18 名角色 Q 版桌宠合影](documents/assets/shimeji-snow-banner.png)
 
 Shimeji Snow 是基于 **Kilkakon Shimeji-ee 1.0.22** 开发的 Windows 桌面宠物系统。其中的角色来自游戏《尘白禁区》（Snowbreak: Containment Zone），可以在桌面上行走、攀爬、跟随鼠标，也能通过拖拽、抛掷、摸头和喂食与用户互动。
 
