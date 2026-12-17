@@ -33,6 +33,8 @@ public class ImageSetChooser extends javax.swing.JDialog
     {
         super( parent, modal );
         initComponents( );
+        final var scrollBar = jScrollPane1.getVerticalScrollBar( );
+        scrollBar.setUnitIncrement( scrollBar.getUnitIncrement( ) * 5 );
         
         // load icon
         Image icon = null;
